@@ -4,19 +4,20 @@ import "errand/internal/job"
 
 // TODO: StandardOutputPath / StandardErrorPath needs to be chosen
 // Something fixed, so I can properly show this in the UI.
-// Possible
+
+const (
+	prefix = "com.errand."
+	standardOutPath = ""
+	standardErrorPath = ""
+)
 
 func Convert(job job.Job) Plist {
-	startCalendarInterval := []CalendarInterval{}
-
-	programArguments := []string{
-		job.Script.Shell,
-		job.Script.Path,
-		job.Script.Arguments,
-	}
+	label := buildLabel(prefix, job.ID)
+	startCalendarInterval := buildCalendarInterval(job.Triggers.Calendar)
+	programArguments := buildProgramArguments(job.Script)
 
 	return Plist{
-		Label:            job.ID,
+		Label:            label,
 		ProgramArguments: programArguments,
 
 		RunAtLoad:             job.Triggers.Login,
@@ -25,9 +26,30 @@ func Convert(job job.Job) Plist {
 		WatchPaths:            job.Triggers.Watch,
 		QueueDirectories:      job.Triggers.Queue,
 		StartOnMount:          job.Triggers.OnMount,
-		StandardOutPath:       "",
-		StandardErrorPath:     "",
+		StandardOutPath:       standardOutPath,
+		StandardErrorPath:     standardErrorPath,
 		EnvironmentVariables:  job.Env,
 	}
+}
 
+func buildLabel(prefix string, id string) string {
+	return prefix + id;
+}
+
+func buildProgramArguments(script job.Script) {
+	return []string{
+		script.Shell,
+		script.Path,
+		script.Arguments,
+	}
+}
+
+func buildCalendarInterval(jobCalendarInterval []job.CalendarTime) []CalendarInterval {
+	calendarInterval := []CalendarInterval{}
+
+	for calendar : jobCalendarInterval {
+		calendarInterval.add()
+	}
+
+	return calendarInterval;
 }

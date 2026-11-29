@@ -1,7 +1,7 @@
 version = 1
 
 [[jobs]]
-id = "checkout-project"
+id = "project.checkout"
 name = "Checkout project"
 
     # [jobs.triggers] (single brackets) = ONE table belonging to the job above.
