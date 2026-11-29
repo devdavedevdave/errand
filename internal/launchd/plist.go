@@ -1,8 +1,3 @@
-// Package launchd turns errand jobs into launchd property lists (plists).
-//
-// plist.go: the Plist type, launchd's view of a job (Label, ProgramArguments,
-// RunAtLoad, StartInterval, StartCalendarInterval, WatchPaths, ...).
-
 package launchd
 
 type Plist struct {

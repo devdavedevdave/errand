@@ -13,6 +13,7 @@ import (
 )
 
 type Config struct {
+	// TODO: Why the relevane for having a version here?
 	Version int `toml:"version"`
 	// Env holds environment variables for every job. A job's own Env
 	// overrides entries with the same name.

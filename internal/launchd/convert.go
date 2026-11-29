@@ -1,2 +1,5 @@
-// convert.go: mapping from config.Job to Plist. Pure logic, no files, no XML.
 package launchd
+
+// Write config.toml to Plist
+//
+// Read Plist into memory.
