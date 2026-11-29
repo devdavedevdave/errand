@@ -3,11 +3,17 @@ package job
 type Job struct {
 	ID       string   `toml:"id"`
 	Name     string   `toml:"name"`
-	Script   string   `toml:"script"`
+	Script   Script   `toml:"script"`
 	Triggers Triggers `toml:"triggers"`
 	// Env holds environment variables for this job only. Entries override
 	// the global [env] table with the same name.
 	Env map[string]string `toml:"env"`
+}
+
+type Script struct {
+	Path      string
+	Shell     string
+	Arguments string
 }
 
 type Triggers struct {
