@@ -1,13 +1,16 @@
 package launchd
 
-import "errand/internal/job"
+import (
+	"errand/internal/job"
+	"slices"
+)
 
 // TODO: StandardOutputPath / StandardErrorPath needs to be chosen
 // Something fixed, so I can properly show this in the UI.
 
 const (
-	prefix = "com.errand."
-	standardOutPath = ""
+	prefix            = "com.errand."
+	standardOutPath   = ""
 	standardErrorPath = ""
 )
 
@@ -33,23 +36,33 @@ func Convert(job job.Job) Plist {
 }
 
 func buildLabel(prefix string, id string) string {
-	return prefix + id;
-}
-
-func buildProgramArguments(script job.Script) {
-	return []string{
-		script.Shell,
-		script.Path,
-		script.Arguments,
-	}
+	return prefix + id
 }
 
 func buildCalendarInterval(jobCalendarInterval []job.CalendarTime) []CalendarInterval {
 	calendarInterval := []CalendarInterval{}
 
-	for calendar : jobCalendarInterval {
-		calendarInterval.add()
+	for _, calendar := range jobCalendarInterval {
+		calendarInterval = append(calendarInterval, CalendarInterval{
+			Second:  &calendar.Second,
+			Minute:  &calendar.Minute,
+			Hour:    &calendar.Hour,
+			Day:     &calendar.Day,
+			Weekday: &calendar.Weekday,
+			Month:   &calendar.Month,
+		})
 	}
 
-	return calendarInterval;
+	return calendarInterval
+}
+
+func buildProgramArguments(script job.Script) []string {
+	arguments := []string{
+		script.Shell,
+		script.Path,
+		script.Arguments,
+	}
+
+	arguments = slices.DeleteFunc(arguments, func(s string) bool { return s == "" })
+	return arguments
 }

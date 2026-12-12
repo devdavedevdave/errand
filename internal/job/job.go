@@ -26,8 +26,12 @@ type Triggers struct {
 }
 
 type CalendarTime struct {
-	Hour   int `toml:"hour"`
-	Minute int `toml:"minute"`
+	Second  int `toml:"second"`
+	Minute  int `toml:"minute"`
+	Hour    int `toml:"hour"`
+	Day     int `toml:"day"`
+	Weekday int `toml:"weekday"`
+	Month   int `toml:"month"`
 }
 
 func validate() {

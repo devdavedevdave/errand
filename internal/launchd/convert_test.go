@@ -19,12 +19,10 @@ func minimalJob() job.Job {
 func TestConvertLabel(t *testing.T) {
 	got := Convert(minimalJob())
 
-	// Decision still open (see REVIEW.md): a prefix lets errand recognise its
-	// own plists among all the others in ~/Library/LaunchAgents. Change the
-	// expected value here if you decide on a different convention.
-	want := "com.errand.backup"
-	if got.Label != want {
-		t.Errorf("Label = %q, want %q", got.Label, want)
+	wantLabel := "com.errand.backup"
+
+	if got.Label != wantLabel {
+		t.Errorf("Label = %q, want %q", got.Label, wantLabel)
 	}
 }
 

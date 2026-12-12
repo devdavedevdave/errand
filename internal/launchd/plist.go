@@ -16,6 +16,7 @@ type Plist struct {
 }
 
 type CalendarInterval struct {
+	Second  *int `plist:"Second,omitempty"`  // 0-59
 	Minute  *int `plist:"Minute,omitempty"`  // 0-59
 	Hour    *int `plist:"Hour,omitempty"`    // 0-23
 	Day     *int `plist:"Day,omitempty"`     // day of month, 1-31
