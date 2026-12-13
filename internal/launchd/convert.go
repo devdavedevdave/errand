@@ -44,12 +44,8 @@ func buildCalendarInterval(jobCalendarInterval []job.CalendarTime) []CalendarInt
 
 	for _, calendar := range jobCalendarInterval {
 		calendarInterval = append(calendarInterval, CalendarInterval{
-			Second:  &calendar.Second,
 			Minute:  &calendar.Minute,
-			Hour:    &calendar.Hour,
-			Day:     &calendar.Day,
-			Weekday: &calendar.Weekday,
-			Month:   &calendar.Month,
+			Weekday: &calendar.Days,
 		})
 	}
 
