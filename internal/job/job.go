@@ -26,8 +26,8 @@ type Triggers struct {
 }
 
 type CalendarTime struct {
-	Minute int `toml:"minute"`
-	Days   int `toml:"days"`
+	At   []string `toml:"at"`
+	Days []string `toml:"days"`
 }
 
 func validate() {

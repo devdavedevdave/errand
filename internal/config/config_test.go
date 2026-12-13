@@ -28,14 +28,19 @@ func TestLoadConfigValidToml(t *testing.T) {
 		Env:     map[string]string{"LANG": "en_US.UTF-8"},
 		Jobs: []job.Job{
 			{
-				ID:     "sort-screenshots",
-				Name:   "Sort screenshots",
-				Script: "~/scripts/sort-screenshots.sh",
+				ID:   "sort-screenshots",
+				Name: "Sort screenshots",
+				Script: job.Script{
+					Shell: "/bin/zsh",
+					Path:  "~/scripts/sort-screenshots.sh",
+				},
 				Triggers: job.Triggers{
 					Login:    true,
 					Interval: 3600,
 					Watch:    []string{"~/Desktop"},
-					Calendar: []job.CalendarTime{{Hour: 4, Minute: 30}},
+					Calendar: []job.CalendarTime{
+						{At: []string{"04:30"}, Days: []string{"weekdays"}},
+					},
 				},
 				Env: map[string]string{"PATH": "/opt/homebrew/bin:/usr/bin:/bin"},
 			},
@@ -96,14 +101,19 @@ func TestSaveConfigValidToml(t *testing.T) {
 		Version: 1,
 		Jobs: []job.Job{
 			{
-				ID:     "sort-screenshots",
-				Name:   "Sort screenshots",
-				Script: "~/scripts/sort-screenshots.sh",
+				ID:   "sort-screenshots",
+				Name: "Sort screenshots",
+				Script: job.Script{
+					Shell: "/bin/zsh",
+					Path:  "~/scripts/sort-screenshots.sh",
+				},
 				Triggers: job.Triggers{
 					Login:    true,
 					Interval: 3600,
 					Watch:    []string{"~/Desktop"},
-					Calendar: []job.CalendarTime{{Hour: 4, Minute: 30}},
+					Calendar: []job.CalendarTime{
+						{At: []string{"04:30"}, Days: []string{"weekdays"}},
+					},
 				},
 			},
 		},
@@ -150,11 +160,6 @@ func TestSaveConfigInvalidToml(t *testing.T) {
 // -------------------------------
 // InitConfigIfNeeded
 // -------------------------------
-
-// InitConfigIfNeeded finds the home directory itself via os.UserHomeDir,
-// which reads $HOME on macOS. t.Setenv points $HOME at a temp dir for the
-// duration of one test and restores it afterwards, so the real
-// ~/.config/errand is never touched.
 
 func TestInitConfigIfNeededCreatesMissingConfig(t *testing.T) {
 	home := t.TempDir()
