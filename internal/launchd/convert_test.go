@@ -3,6 +3,7 @@ package launchd
 import (
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 
 	"errand/internal/job"
@@ -16,8 +17,19 @@ func minimalJob() job.Job {
 	}
 }
 
+// mustConvert calls Convert and stops the test if it returns an error.
+// t.Helper() makes a failure point at the line in the test, not at this function.
+func mustConvert(t *testing.T, j job.Job) Plist {
+	t.Helper()
+	p, err := Convert(j)
+	if err != nil {
+		t.Fatalf("Convert returned error: %v", err)
+	}
+	return p
+}
+
 func TestConvertLabel(t *testing.T) {
-	got := Convert(minimalJob())
+	got := mustConvert(t, minimalJob())
 
 	wantLabel := "com.errand.backup"
 
@@ -56,7 +68,7 @@ func TestConvertProgramArguments(t *testing.T) {
 			j := minimalJob()
 			j.Script = tt.script
 
-			got := Convert(j).ProgramArguments
+			got := mustConvert(t, j).ProgramArguments
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("ProgramArguments = %q, want %q", got, tt.want)
 			}
@@ -123,7 +135,7 @@ func TestConvertSimpleTriggers(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			j := minimalJob()
 			j.Triggers = tt.triggers
-			tt.check(t, Convert(j))
+			tt.check(t, mustConvert(t, j))
 		})
 	}
 }
@@ -138,20 +150,76 @@ func TestConvertCalendar(t *testing.T) {
 			// The trap: Hour 0 is midnight, not "unset". If the pointer were
 			// nil, launchd would read it as "every hour".
 			name:     "midnight",
-			calendar: []job.CalendarTime{{Hour: 0, Minute: 0}},
+			calendar: []job.CalendarTime{{At: []string{"00:00"}}},
 			want:     []CalendarInterval{{Hour: new(0), Minute: new(0)}},
 		},
 		{
-			name:     "half past four",
-			calendar: []job.CalendarTime{{Hour: 4, Minute: 30}},
+			// No days = every day: exactly ONE dict with Weekday nil, not zero dicts.
+			name:     "no days means every day",
+			calendar: []job.CalendarTime{{At: []string{"04:30"}}},
 			want:     []CalendarInterval{{Hour: new(4), Minute: new(30)}},
 		},
 		{
-			name:     "two times a day",
-			calendar: []job.CalendarTime{{Hour: 9, Minute: 0}, {Hour: 17, Minute: 30}},
+			// 30 minutes, 12 hours: catches hour and minute being swapped.
+			name:     "hour and minute are not swapped",
+			calendar: []job.CalendarTime{{At: []string{"12:30"}}},
+			want:     []CalendarInterval{{Hour: new(12), Minute: new(30)}},
+		},
+		{
+			name:     "every hour at quarter past",
+			calendar: []job.CalendarTime{{At: []string{"*:15"}}},
+			want:     []CalendarInterval{{Hour: nil, Minute: new(15)}},
+		},
+		{
+			name:     "one day",
+			calendar: []job.CalendarTime{{At: []string{"09:00"}, Days: []string{"mon"}}},
+			want:     []CalendarInterval{{Hour: new(9), Minute: new(0), Weekday: new(1)}},
+		},
+		{
+			name:     "sunday is 0",
+			calendar: []job.CalendarTime{{At: []string{"20:00"}, Days: []string{"sun"}}},
+			want:     []CalendarInterval{{Hour: new(20), Minute: new(0), Weekday: new(0)}},
+		},
+		{
+			name:     "weekdays expands to mon-fri",
+			calendar: []job.CalendarTime{{At: []string{"09:00"}, Days: []string{"weekdays"}}},
 			want: []CalendarInterval{
-				{Hour: new(9), Minute: new(0)},
-				{Hour: new(17), Minute: new(30)},
+				{Hour: new(9), Minute: new(0), Weekday: new(1)},
+				{Hour: new(9), Minute: new(0), Weekday: new(2)},
+				{Hour: new(9), Minute: new(0), Weekday: new(3)},
+				{Hour: new(9), Minute: new(0), Weekday: new(4)},
+				{Hour: new(9), Minute: new(0), Weekday: new(5)},
+			},
+		},
+		{
+			name:     "weekends expands to sat and sun",
+			calendar: []job.CalendarTime{{At: []string{"10:00"}, Days: []string{"weekends"}}},
+			want: []CalendarInterval{
+				{Hour: new(10), Minute: new(0), Weekday: new(6)},
+				{Hour: new(10), Minute: new(0), Weekday: new(0)},
+			},
+		},
+		{
+			// Every time × every day: 2 × 2 = 4 dicts.
+			name:     "two times on two days",
+			calendar: []job.CalendarTime{{At: []string{"12:30", "18:00"}, Days: []string{"mon", "fri"}}},
+			want: []CalendarInterval{
+				{Hour: new(12), Minute: new(30), Weekday: new(1)},
+				{Hour: new(12), Minute: new(30), Weekday: new(5)},
+				{Hour: new(18), Minute: new(0), Weekday: new(1)},
+				{Hour: new(18), Minute: new(0), Weekday: new(5)},
+			},
+		},
+		{
+			// Two entries are added together, not combined.
+			name: "two entries",
+			calendar: []job.CalendarTime{
+				{At: []string{"09:00"}, Days: []string{"mon"}},
+				{At: []string{"10:00"}, Days: []string{"sat"}},
+			},
+			want: []CalendarInterval{
+				{Hour: new(9), Minute: new(0), Weekday: new(1)},
+				{Hour: new(10), Minute: new(0), Weekday: new(6)},
 			},
 		},
 	}
@@ -161,11 +229,142 @@ func TestConvertCalendar(t *testing.T) {
 			j := minimalJob()
 			j.Triggers.Calendar = tt.calendar
 
-			got := Convert(j).StartCalendarInterval
+			got := mustConvert(t, j).StartCalendarInterval
 			// reflect.DeepEqual follows pointers, so it compares the ints
 			// they point to, not the addresses.
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("StartCalendarInterval = %s, want %s", formatCalendar(got), formatCalendar(tt.want))
+			}
+		})
+	}
+}
+
+func TestConvertCalendarErrors(t *testing.T) {
+	tests := []struct {
+		name     string
+		calendar []job.CalendarTime
+	}{
+		{name: "missing at", calendar: []job.CalendarTime{{Days: []string{"mon"}}}},
+		{name: "hour too big", calendar: []job.CalendarTime{{At: []string{"24:00"}}}},
+		{name: "minute too big", calendar: []job.CalendarTime{{At: []string{"12:60"}}}},
+		{name: "no colon", calendar: []job.CalendarTime{{At: []string{"1230"}}}},
+		{name: "not a number", calendar: []job.CalendarTime{{At: []string{"ab:cd"}}}},
+		{name: "unknown day", calendar: []job.CalendarTime{{At: []string{"09:00"}, Days: []string{"monday"}}}},
+		{
+			// The second entry is broken: the error must not get lost after a good one.
+			name: "error in second entry",
+			calendar: []job.CalendarTime{
+				{At: []string{"09:00"}},
+				{At: []string{"9am"}},
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			j := minimalJob()
+			j.Triggers.Calendar = tt.calendar
+
+			_, err := Convert(j)
+			if err == nil {
+				t.Fatal("Convert returned no error, want one")
+			}
+		})
+	}
+}
+
+func TestConvertCalendarErrorMessage(t *testing.T) {
+	// The user has to be able to find the mistake: which job, which entry, which value.
+	j := minimalJob()
+	j.Triggers.Calendar = []job.CalendarTime{
+		{At: []string{"09:00"}},
+		{At: []string{"9am"}},
+	}
+
+	_, err := Convert(j)
+	if err == nil {
+		t.Fatal("Convert returned no error, want one")
+	}
+	for _, want := range []string{`job "backup"`, "calendar entry 2", `"9am"`} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not mention %s", err, want)
+		}
+	}
+}
+
+func TestParseTime(t *testing.T) {
+	tests := []struct {
+		in         string
+		wantHour   *int
+		wantMinute int
+		wantErr    bool
+	}{
+		{in: "12:30", wantHour: new(12), wantMinute: 30},
+		{in: "00:00", wantHour: new(0), wantMinute: 0},
+		{in: "9:05", wantHour: new(9), wantMinute: 5},
+		{in: "*:15", wantHour: nil, wantMinute: 15},
+		{in: "23:59", wantHour: new(23), wantMinute: 59},
+		{in: "", wantErr: true},
+		{in: "24:00", wantErr: true},
+		{in: "12:60", wantErr: true},
+		{in: "-1:00", wantErr: true},
+		{in: "1230", wantErr: true},
+		{in: "ab:cd", wantErr: true},
+		{in: "*:*", wantErr: true},
+		{in: "12:30:00", wantErr: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.in, func(t *testing.T) {
+			hour, minute, err := parseTime(tt.in)
+
+			if tt.wantErr {
+				if err == nil {
+					t.Errorf("parseTime(%q) returned no error, want one", tt.in)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("parseTime(%q) returned error: %v", tt.in, err)
+			}
+			if !reflect.DeepEqual(hour, tt.wantHour) || minute != tt.wantMinute {
+				t.Errorf("parseTime(%q) = %s:%02d, want %s:%02d",
+					tt.in, formatField(hour), minute, formatField(tt.wantHour), tt.wantMinute)
+			}
+		})
+	}
+}
+
+func TestParseDays(t *testing.T) {
+	tests := []struct {
+		name    string
+		in      []string
+		want    []*int
+		wantErr bool
+	}{
+		{name: "none means every day", in: nil, want: []*int{nil}},
+		{name: "single day", in: []string{"wed"}, want: []*int{new(3)}},
+		{name: "day and group mixed", in: []string{"mon", "weekends"}, want: []*int{new(1), new(6), new(0)}},
+		{name: "unknown day", in: []string{"monday"}, wantErr: true},
+		{name: "case sensitive", in: []string{"Mon"}, wantErr: true},
+		{name: "unknown after valid", in: []string{"mon", "funday"}, wantErr: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := parseDays(tt.in)
+
+			if tt.wantErr {
+				if err == nil {
+					t.Errorf("parseDays(%q) returned no error, want one", tt.in)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("parseDays(%q) returned error: %v", tt.in, err)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("parseDays(%q) = %s, want %s", tt.in, formatDays(got), formatDays(tt.want))
 			}
 		})
 	}
@@ -194,7 +393,7 @@ func TestConvertEnv(t *testing.T) {
 			j := minimalJob()
 			j.Env = tt.env
 
-			got := Convert(j).EnvironmentVariables
+			got := mustConvert(t, j).EnvironmentVariables
 			if len(got) == 0 && len(tt.want) == 0 {
 				return // nil and empty both mean "no env", which is fine
 			}
@@ -215,7 +414,7 @@ func TestConvertGlobalEnv(t *testing.T) {
 
 func TestConvertMinimalJobHasNoTriggers(t *testing.T) {
 	// A job with no triggers must not switch on any launchd trigger by accident.
-	p := Convert(minimalJob())
+	p := mustConvert(t, minimalJob())
 
 	if p.RunAtLoad {
 		t.Error("RunAtLoad = true, want false")
@@ -238,21 +437,32 @@ func TestConvertMinimalJobHasNoTriggers(t *testing.T) {
 }
 
 // formatCalendar prints the values behind the pointers, so a failing test
-// shows "04:30" instead of two memory addresses.
+// shows "day 1 09:00" instead of memory addresses. nil prints as "*".
 func formatCalendar(entries []CalendarInterval) string {
 	s := "["
 	for i, e := range entries {
 		if i > 0 {
+			s += ", "
+		}
+		s += "day " + formatField(e.Weekday) + " " + formatField(e.Hour) + ":" + formatField(e.Minute)
+	}
+	return s + "]"
+}
+
+func formatDays(days []*int) string {
+	s := "["
+	for i, d := range days {
+		if i > 0 {
 			s += " "
 		}
-		s += formatField(e.Hour) + ":" + formatField(e.Minute)
+		s += formatField(d)
 	}
 	return s + "]"
 }
 
 func formatField(n *int) string {
 	if n == nil {
-		return "nil"
+		return "*"
 	}
 	return fmt.Sprintf("%02d", *n)
 }
