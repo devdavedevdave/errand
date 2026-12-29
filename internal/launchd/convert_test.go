@@ -17,11 +17,14 @@ func minimalJob() job.Job {
 	}
 }
 
+// testLogDir is a fixed log directory, so tests don't depend on the machine's $HOME.
+const testLogDir = "/tmp/errand-test/logs"
+
 // mustConvert calls Convert and stops the test if it returns an error.
 // t.Helper() makes a failure point at the line in the test, not at this function.
 func mustConvert(t *testing.T, j job.Job) Plist {
 	t.Helper()
-	p, err := Convert(j)
+	p, err := Convert(j, testLogDir)
 	if err != nil {
 		t.Fatalf("Convert returned error: %v", err)
 	}
@@ -35,6 +38,43 @@ func TestConvertLabel(t *testing.T) {
 
 	if got.Label != wantLabel {
 		t.Errorf("Label = %q, want %q", got.Label, wantLabel)
+	}
+}
+
+func TestConvertLogPaths(t *testing.T) {
+	// One file per job: stdout and stderr go into the same <id>.log in logDir.
+	got := mustConvert(t, minimalJob())
+
+	want := "/tmp/errand-test/logs/backup.log"
+
+	if got.StandardOutPath != want {
+		t.Errorf("StandardOutPath = %q, want %q", got.StandardOutPath, want)
+	}
+	if got.StandardErrorPath != want {
+		t.Errorf("StandardErrorPath = %q, want %q", got.StandardErrorPath, want)
+	}
+}
+
+func TestBuildLogPath(t *testing.T) {
+	// filepath.Join cleans the path, so a trailing slash on logDir doesn't
+	// produce "//" in the plist.
+	tests := []struct {
+		name   string
+		logDir string
+		id     string
+		want   string
+	}{
+		{"plain", "/tmp/logs", "backup", "/tmp/logs/backup.log"},
+		{"trailing slash", "/tmp/logs/", "backup", "/tmp/logs/backup.log"},
+		{"dotted id", "/tmp/logs", "pull.repos", "/tmp/logs/pull.repos.log"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := buildLogPath(tt.logDir, tt.id); got != tt.want {
+				t.Errorf("buildLogPath(%q, %q) = %q, want %q", tt.logDir, tt.id, got, tt.want)
+			}
+		})
 	}
 }
 
@@ -265,7 +305,7 @@ func TestConvertCalendarErrors(t *testing.T) {
 			j := minimalJob()
 			j.Triggers.Calendar = tt.calendar
 
-			_, err := Convert(j)
+			_, err := Convert(j, testLogDir)
 			if err == nil {
 				t.Fatal("Convert returned no error, want one")
 			}
@@ -281,7 +321,7 @@ func TestConvertCalendarErrorMessage(t *testing.T) {
 		{At: []string{"9am"}},
 	}
 
-	_, err := Convert(j)
+	_, err := Convert(j, testLogDir)
 	if err == nil {
 		t.Fatal("Convert returned no error, want one")
 	}

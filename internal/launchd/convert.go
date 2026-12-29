@@ -3,23 +3,18 @@ package launchd
 import (
 	"errand/internal/job"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 )
 
-// TODO: StandardOutputPath / StandardErrorPath needs to be chosen
-// Something fixed, so I can properly show this in the UI.
+const prefix = "com.errand."
 
-const (
-	prefix            = "com.errand."
-	standardOutPath   = ""
-	standardErrorPath = ""
-)
-
-func Convert(job job.Job) (Plist, error) {
+func Convert(job job.Job, logDir string) (Plist, error) {
 	label := buildLabel(prefix, job.ID)
 	programArguments := buildProgramArguments(job.Script)
+	logPath := buildLogPath(logDir, job.ID)
 
 	startCalendarInterval, err := buildCalendarInterval(job.Triggers.Calendar)
 	if err != nil {
@@ -36,14 +31,18 @@ func Convert(job job.Job) (Plist, error) {
 		WatchPaths:            job.Triggers.Watch,
 		QueueDirectories:      job.Triggers.Queue,
 		StartOnMount:          job.Triggers.OnMount,
-		StandardOutPath:       standardOutPath,
-		StandardErrorPath:     standardErrorPath,
+		StandardOutPath:       logPath,
+		StandardErrorPath:     logPath,
 		EnvironmentVariables:  job.Env,
 	}, nil
 }
 
 func buildLabel(prefix string, id string) string {
 	return prefix + id
+}
+
+func buildLogPath(logDir string, id string) string {
+	return filepath.Join(logDir, id+".log")
 }
 
 func buildCalendarInterval(entries []job.CalendarTime) ([]CalendarInterval, error) {
