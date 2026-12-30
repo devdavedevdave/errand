@@ -5,7 +5,6 @@ import (
 	"testing"
 )
 
-// mustEncode calls Encode and stops the test if it returns an error.
 func mustEncode(t *testing.T, p Plist) string {
 	t.Helper()
 	data, err := Encode(p)
@@ -16,7 +15,6 @@ func mustEncode(t *testing.T, p Plist) string {
 }
 
 func TestEncodeProducesXML(t *testing.T) {
-	// One wrong format constant (e.g. AutomaticFormat) would silently give binary.
 	got := mustEncode(t, Plist{Label: "com.errand.backup"})
 
 	if !strings.HasPrefix(got, "<?xml") {
@@ -28,12 +26,10 @@ func TestEncodeProducesXML(t *testing.T) {
 }
 
 func TestEncodeCalendarPointers(t *testing.T) {
-	// The pointer design checked at the very last step: nil (wildcard) must be
-	// missing from the XML, a pointer to 0 (midnight) must be present.
 	got := mustEncode(t, Plist{
 		Label: "com.errand.backup",
 		StartCalendarInterval: []CalendarInterval{
-			{Hour: new(0), Minute: new(0)}, // Weekday, Day, Month nil
+			{Hour: new(0), Minute: new(0)},
 		},
 	})
 
@@ -50,9 +46,6 @@ func TestEncodeCalendarPointers(t *testing.T) {
 }
 
 func TestEncodeIsDeterministic(t *testing.T) {
-	// Go iterates over maps in random order. If the library didn't sort map keys,
-	// the same Plist could give different XML on every run, and golden-file tests
-	// would fail at random.
 	p := Plist{
 		Label: "com.errand.backup",
 		EnvironmentVariables: map[string]string{

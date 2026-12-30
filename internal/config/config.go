@@ -14,16 +14,14 @@ import (
 
 type Config struct {
 	// TODO: Why the relevane for having a version here?
-	Version int `toml:"version"`
-	// Env holds environment variables for every job. A job's own Env
-	// overrides entries with the same name.
-	Env  map[string]string `toml:"env"`
-	Jobs []job.Job         `toml:"jobs"`
+	Version int               `toml:"version"`
+	Env     map[string]string `toml:"env"`
+	Jobs    []job.Job         `toml:"jobs"`
 }
 
 const (
-	filePerm os.FileMode = 0o644 // config file: owner read/write, everyone else read
-	dirPerm  os.FileMode = 0o755 // config dir: owner full access, everyone else read/enter
+	filePerm os.FileMode = 0o644
+	dirPerm  os.FileMode = 0o755
 )
 
 // TODO: Currently Unmarshal is used, which basically doesn't

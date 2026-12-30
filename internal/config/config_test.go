@@ -11,10 +11,6 @@ import (
 	"errand/internal/job"
 )
 
-// -------------------------------
-// Load
-// -------------------------------
-
 func TestLoadConfigValidToml(t *testing.T) {
 	testPath := "testdata/valid.toml"
 
@@ -53,7 +49,6 @@ func TestLoadConfigValidToml(t *testing.T) {
 }
 
 func TestLoadConfigMissingFile(t *testing.T) {
-	// A fresh temp dir is guaranteed to be empty, so this file can't exist.
 	testPath := filepath.Join(t.TempDir(), "missing.toml")
 
 	got, err := Load(testPath)
@@ -92,10 +87,6 @@ func TestLoadConfigInvalidToml(t *testing.T) {
 	}
 }
 
-// -------------------------------
-// Save
-// -------------------------------
-
 func TestSaveConfigValidToml(t *testing.T) {
 	want := Config{
 		Version: 1,
@@ -129,7 +120,6 @@ func TestSaveConfigValidToml(t *testing.T) {
 }
 
 func TestSaveConfigInvalidToml(t *testing.T) {
-	// One temp dir for all cases. Each case builds its own path inside it.
 	dir := t.TempDir()
 	validConfig := &Config{Version: 1}
 
@@ -138,11 +128,8 @@ func TestSaveConfigInvalidToml(t *testing.T) {
 		path   string
 		config *Config
 	}{
-		// toml.Marshal can't encode a nil pointer.
 		{name: "nil config", path: filepath.Join(dir, "config.toml"), config: nil},
-		// os.WriteFile can't write a file where a directory already is.
 		{name: "path is a directory", path: dir, config: validConfig},
-		// os.WriteFile creates the file, but not missing parent directories.
 		{name: "parent directory missing", path: filepath.Join(dir, "missing", "config.toml"), config: validConfig},
 	}
 
@@ -156,10 +143,6 @@ func TestSaveConfigInvalidToml(t *testing.T) {
 		})
 	}
 }
-
-// -------------------------------
-// InitConfigIfNeeded
-// -------------------------------
 
 func TestInitConfigIfNeededCreatesMissingConfig(t *testing.T) {
 	home := t.TempDir()
@@ -187,8 +170,6 @@ func TestInitConfigIfNeededKeepsExistingConfig(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 
-	// An existing config that differs from the initial one, so an
-	// accidental overwrite would be visible.
 	path := filepath.Join(home, configPath())
 	existing := []byte("version = 1\n\n[[jobs]]\nid = \"keep-me\"\n")
 
@@ -219,20 +200,16 @@ func TestInitConfigIfNeededKeepsExistingConfig(t *testing.T) {
 
 func TestInitConfigIfNeededFailure(t *testing.T) {
 	tests := []struct {
-		name string
-		// setup prepares $HOME so that InitConfigIfNeeded fails.
+		name  string
 		setup func(t *testing.T)
 	}{
 		{
-			// os.UserHomeDir returns an error when $HOME is empty.
 			name: "home dir unknown",
 			setup: func(t *testing.T) {
 				t.Setenv("HOME", "")
 			},
 		},
 		{
-			// A regular file where ".config" should be makes os.Stat fail
-			// with ENOTDIR, so configExists returns an error.
 			name: "config check fails",
 			setup: func(t *testing.T) {
 				home := t.TempDir()
@@ -259,10 +236,6 @@ func TestInitConfigIfNeededFailure(t *testing.T) {
 	}
 }
 
-// -------------------------------
-// SaveInitial
-// -------------------------------
-
 func TestSaveInitialWritesInitialConfig(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 
@@ -288,7 +261,6 @@ func TestSaveInitialWritesInitialConfig(t *testing.T) {
 }
 
 func TestSaveInitialFailure(t *testing.T) {
-	// The parent directory doesn't exist, so the write inside Save fails.
 	path := filepath.Join(t.TempDir(), "missing", "config.toml")
 
 	err := SaveInitial(path)
@@ -297,19 +269,12 @@ func TestSaveInitialFailure(t *testing.T) {
 		t.Fatalf("SaveInitial(%q) returned no error, want one", path)
 	}
 
-	// Each layer wraps with %w, so the original cause must still be
-	// reachable through the chain save initial -> save -> os.WriteFile.
 	if !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("SaveInitial(%q) error = %v, want it to wrap fs.ErrNotExist", path, err)
 	}
 }
 
-// -------------------------------
-// Config Exists
-// -------------------------------
-
 func TestConfigExistsReturnsTrue(t *testing.T) {
-	// One temp dir for all cases. Each case builds its own path inside it.
 	dir := t.TempDir()
 	path := filepath.Join(dir, configPath())
 
@@ -353,9 +318,6 @@ func TestConfigDoesntExistsReturnsFalse(t *testing.T) {
 func TestConfigExistsStatFails(t *testing.T) {
 	dir := t.TempDir()
 
-	// Put a regular file where the ".config" directory should be. os.Stat on
-	// ".config/errand/config.toml" then fails with "not a directory" (ENOTDIR),
-	// which is not fs.ErrNotExist, so configExists takes its error branch.
 	blocker := filepath.Join(dir, ".config")
 	err := os.WriteFile(blocker, nil, filePerm)
 
@@ -374,10 +336,6 @@ func TestConfigExistsStatFails(t *testing.T) {
 	}
 }
 
-// -------------------------------
-// Create New Config
-// -------------------------------
-
 func TestCreateNewConfigSuccess(t *testing.T) {
 	dir := t.TempDir()
 
@@ -387,8 +345,6 @@ func TestCreateNewConfigSuccess(t *testing.T) {
 		t.Fatalf("createNewConfig(%q) returned error: %v", dir, err)
 	}
 
-	// Checking that the file exists isn't enough: it must also contain the
-	// initial config, so load it back and compare.
 	path := filepath.Join(dir, configPath())
 	got, err := Load(path)
 
@@ -396,8 +352,6 @@ func TestCreateNewConfigSuccess(t *testing.T) {
 		t.Fatalf("Load(%q) after createNewConfig: %v", path, err)
 	}
 
-	// Compare fields instead of reflect.DeepEqual: the round trip turns a nil
-	// Jobs slice into an empty, non-nil one, and DeepEqual treats those as different.
 	if got.Version != 1 {
 		t.Errorf("Load(%q) Version = %d, want 1", path, got.Version)
 	}
@@ -409,13 +363,10 @@ func TestCreateNewConfigSuccess(t *testing.T) {
 
 func TestCreateNewConfigFailure(t *testing.T) {
 	tests := []struct {
-		name string
-		// setup puts something in dir that makes createNewConfig fail.
+		name  string
 		setup func(t *testing.T, dir string)
 	}{
 		{
-			// A regular file where the ".config" directory should be,
-			// so os.MkdirAll can't create ".config/errand".
 			name: "mkdir fails",
 			setup: func(t *testing.T, dir string) {
 				blocker := filepath.Join(dir, ".config")
@@ -425,8 +376,6 @@ func TestCreateNewConfigFailure(t *testing.T) {
 			},
 		},
 		{
-			// A directory where config.toml should be, so MkdirAll
-			// succeeds but SaveInitial can't write the file.
 			name: "save fails",
 			setup: func(t *testing.T, dir string) {
 				blocker := filepath.Join(dir, configPath())

@@ -17,11 +17,8 @@ func minimalJob() job.Job {
 	}
 }
 
-// testLogDir is a fixed log directory, so tests don't depend on the machine's $HOME.
 const testLogDir = "/tmp/errand-test/logs"
 
-// mustConvert calls Convert and stops the test if it returns an error.
-// t.Helper() makes a failure point at the line in the test, not at this function.
 func mustConvert(t *testing.T, j job.Job) Plist {
 	t.Helper()
 	p, err := Convert(j, testLogDir)
@@ -42,7 +39,6 @@ func TestConvertLabel(t *testing.T) {
 }
 
 func TestConvertLogPaths(t *testing.T) {
-	// One file per job: stdout and stderr go into the same <id>.log in logDir.
 	got := mustConvert(t, minimalJob())
 
 	want := "/tmp/errand-test/logs/backup.log"
@@ -56,8 +52,6 @@ func TestConvertLogPaths(t *testing.T) {
 }
 
 func TestBuildLogPath(t *testing.T) {
-	// filepath.Join cleans the path, so a trailing slash on logDir doesn't
-	// produce "//" in the plist.
 	tests := []struct {
 		name   string
 		logDir string
@@ -95,8 +89,6 @@ func TestConvertProgramArguments(t *testing.T) {
 			want:   []string{"/bin/zsh", "/Users/me/backup.sh", "--verbose"},
 		},
 		{
-			// Empty strings must not end up in ProgramArguments: launchd would
-			// try to run "" as a program, or pass "" to the script as an argument.
 			name:   "no shell runs the script directly",
 			script: job.Script{Path: "/Users/me/backup.sh"},
 			want:   []string{"/Users/me/backup.sh"},
@@ -187,20 +179,16 @@ func TestConvertCalendar(t *testing.T) {
 		want     []CalendarInterval
 	}{
 		{
-			// The trap: Hour 0 is midnight, not "unset". If the pointer were
-			// nil, launchd would read it as "every hour".
 			name:     "midnight",
 			calendar: []job.CalendarTime{{At: []string{"00:00"}}},
 			want:     []CalendarInterval{{Hour: new(0), Minute: new(0)}},
 		},
 		{
-			// No days = every day: exactly ONE dict with Weekday nil, not zero dicts.
 			name:     "no days means every day",
 			calendar: []job.CalendarTime{{At: []string{"04:30"}}},
 			want:     []CalendarInterval{{Hour: new(4), Minute: new(30)}},
 		},
 		{
-			// 30 minutes, 12 hours: catches hour and minute being swapped.
 			name:     "hour and minute are not swapped",
 			calendar: []job.CalendarTime{{At: []string{"12:30"}}},
 			want:     []CalendarInterval{{Hour: new(12), Minute: new(30)}},
@@ -240,7 +228,6 @@ func TestConvertCalendar(t *testing.T) {
 			},
 		},
 		{
-			// Every time × every day: 2 × 2 = 4 dicts.
 			name:     "two times on two days",
 			calendar: []job.CalendarTime{{At: []string{"12:30", "18:00"}, Days: []string{"mon", "fri"}}},
 			want: []CalendarInterval{
@@ -251,7 +238,6 @@ func TestConvertCalendar(t *testing.T) {
 			},
 		},
 		{
-			// Two entries are added together, not combined.
 			name: "two entries",
 			calendar: []job.CalendarTime{
 				{At: []string{"09:00"}, Days: []string{"mon"}},
@@ -270,8 +256,6 @@ func TestConvertCalendar(t *testing.T) {
 			j.Triggers.Calendar = tt.calendar
 
 			got := mustConvert(t, j).StartCalendarInterval
-			// reflect.DeepEqual follows pointers, so it compares the ints
-			// they point to, not the addresses.
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("StartCalendarInterval = %s, want %s", formatCalendar(got), formatCalendar(tt.want))
 			}
@@ -291,7 +275,6 @@ func TestConvertCalendarErrors(t *testing.T) {
 		{name: "not a number", calendar: []job.CalendarTime{{At: []string{"ab:cd"}}}},
 		{name: "unknown day", calendar: []job.CalendarTime{{At: []string{"09:00"}, Days: []string{"monday"}}}},
 		{
-			// The second entry is broken: the error must not get lost after a good one.
 			name: "error in second entry",
 			calendar: []job.CalendarTime{
 				{At: []string{"09:00"}},
@@ -314,7 +297,6 @@ func TestConvertCalendarErrors(t *testing.T) {
 }
 
 func TestConvertCalendarErrorMessage(t *testing.T) {
-	// The user has to be able to find the mistake: which job, which entry, which value.
 	j := minimalJob()
 	j.Triggers.Calendar = []job.CalendarTime{
 		{At: []string{"09:00"}},
@@ -435,7 +417,7 @@ func TestConvertEnv(t *testing.T) {
 
 			got := mustConvert(t, j).EnvironmentVariables
 			if len(got) == 0 && len(tt.want) == 0 {
-				return // nil and empty both mean "no env", which is fine
+				return
 			}
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("EnvironmentVariables = %v, want %v", got, tt.want)
@@ -445,15 +427,10 @@ func TestConvertEnv(t *testing.T) {
 }
 
 func TestConvertGlobalEnv(t *testing.T) {
-	// Cases to cover once Convert gets the global [env]:
-	//   - only global env set      → it ends up in the plist
-	//   - global and job env set   → both end up in the plist
-	//   - same name in both        → the job's value wins
 	t.Skip("Convert doesn't take the global [env] yet, see TODO.md")
 }
 
 func TestConvertMinimalJobHasNoTriggers(t *testing.T) {
-	// A job with no triggers must not switch on any launchd trigger by accident.
 	p := mustConvert(t, minimalJob())
 
 	if p.RunAtLoad {
@@ -476,8 +453,6 @@ func TestConvertMinimalJobHasNoTriggers(t *testing.T) {
 	}
 }
 
-// formatCalendar prints the values behind the pointers, so a failing test
-// shows "day 1 09:00" instead of memory addresses. nil prints as "*".
 func formatCalendar(entries []CalendarInterval) string {
 	s := "["
 	for i, e := range entries {
